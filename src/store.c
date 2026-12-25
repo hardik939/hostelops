@@ -1,0 +1,21 @@
+#include "hostelops.h"
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+static int valid_text(const char *t){ if(!t||!*t) return 0; for(;*t;t++) if(*t==','||*t=='\n'||*t=='\r') return 0; return 1; }
+static void copy_text(char *dst,size_t cap,const char *src){ strncpy(dst,src,cap-1); dst[cap-1]='\0'; }
+static HoStatus grow(void **arr,size_t *cap,size_t need,size_t elem){ if(*cap>=need) return HO_OK; size_t nc=*cap?*cap*2:8; while(nc<need) nc*=2; void *p=realloc(*arr,nc*elem); if(!p) return HO_ERR_MEMORY; *arr=p; *cap=nc; return HO_OK; }
+void store_init(Store *s){ memset(s,0,sizeof *s); s->next_complaint_id=1; }
+void store_free(Store *s){ free(s->students); free(s->rooms); free(s->complaints); store_init(s); }
+const char *ho_status_str(HoStatus st){ switch(st){case HO_OK:return "ok";case HO_ERR_INVALID:return "invalid input";case HO_ERR_NOT_FOUND:return "not found";case HO_ERR_DUPLICATE:return "duplicate id";case HO_ERR_FULL:return "room full";case HO_ERR_IO:return "file error";default:return "out of memory";} }
+Student *store_find_student(Store *s,int id){ for(size_t i=0;i<s->student_count;i++) if(s->students[i].id==id) return &s->students[i]; return NULL; }
+Room *store_find_room(Store *s,int id){ for(size_t i=0;i<s->room_count;i++) if(s->rooms[i].id==id) return &s->rooms[i]; return NULL; }
+HoStatus store_add_room(Store *s,int id,const char *block,int capacity){ if(id<=0||capacity<=0||capacity>10||!valid_text(block)) return HO_ERR_INVALID; if(store_find_room(s,id)) return HO_ERR_DUPLICATE; HoStatus st=grow((void**)&s->rooms,&s->room_cap,s->room_count+1,sizeof(Room)); if(st) return st; Room *r=&s->rooms[s->room_count++]; r->id=id; copy_text(r->block,sizeof r->block,block); r->capacity=capacity; return HO_OK; }
+HoStatus store_add_student(Store *s,int id,const char *name,const char *branch,int year,long mess_due){ if(id<=0||year<1||year>6||mess_due<0||!valid_text(name)||!valid_text(branch)) return HO_ERR_INVALID; if(store_find_student(s,id)) return HO_ERR_DUPLICATE; HoStatus st=grow((void**)&s->students,&s->student_cap,s->student_count+1,sizeof(Student)); if(st) return st; Student *x=&s->students[s->student_count++]; memset(x,0,sizeof *x); x->id=id; copy_text(x->name,sizeof x->name,name); copy_text(x->branch,sizeof x->branch,branch); x->year=year; x->room_id=-1; x->mess_due=mess_due; return HO_OK; }
+int store_room_occupancy(const Store *s,int room_id){ int n=0; for(size_t i=0;i<s->student_count;i++) if(s->students[i].room_id==room_id) n++; return n; }
+HoStatus store_allocate_room(Store *s,int student_id,int room_id){ Student *x=store_find_student(s,student_id); Room *r=store_find_room(s,room_id); if(!x||!r) return HO_ERR_NOT_FOUND; if(x->room_id!=room_id && store_room_occupancy(s,room_id)>=r->capacity) return HO_ERR_FULL; x->room_id=room_id; return HO_OK; }
+HoStatus store_pay_mess(Store *s,int student_id,long amount){ Student *x=store_find_student(s,student_id); if(!x) return HO_ERR_NOT_FOUND; if(amount<=0) return HO_ERR_INVALID; x->mess_paid+=amount; return HO_OK; }
+HoStatus store_add_complaint(Store *s,int student_id,const char *category,int priority,const char *title,int created_day,int *out_id){ if(!store_find_student(s,student_id)) return HO_ERR_NOT_FOUND; if(priority<1||priority>5||created_day<0||!valid_text(category)||!valid_text(title)) return HO_ERR_INVALID; HoStatus st=grow((void**)&s->complaints,&s->complaint_cap,s->complaint_count+1,sizeof(Complaint)); if(st) return st; Complaint *c=&s->complaints[s->complaint_count++]; memset(c,0,sizeof *c); c->id=s->next_complaint_id++; c->student_id=student_id; copy_text(c->category,sizeof c->category,category); c->priority=priority; c->status=HO_OPEN; copy_text(c->title,sizeof c->title,title); c->created_day=created_day; if(out_id) *out_id=c->id; return HO_OK; }
+HoStatus store_resolve_complaint(Store *s,int complaint_id){ for(size_t i=0;i<s->complaint_count;i++) if(s->complaints[i].id==complaint_id){ s->complaints[i].status=HO_RESOLVED; return HO_OK; } return HO_ERR_NOT_FOUND; }
+long store_total_outstanding(const Store *s){ long t=0; for(size_t i=0;i<s->student_count;i++){ long d=s->students[i].mess_due-s->students[i].mess_paid; if(d>0) t+=d; } return t; }
+size_t store_open_complaints(const Store *s){ size_t n=0; for(size_t i=0;i<s->complaint_count;i++) if(s->complaints[i].status!=HO_RESOLVED) n++; return n; }

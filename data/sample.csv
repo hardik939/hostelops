@@ -1,0 +1,11 @@
+# HostelOps CSV v1
+R,101,A,2
+R,102,A,2
+R,201,B,3
+S,1001,Aarav Sharma,CSE,1,101,18000,18000
+S,1002,Meera Nair,ECE,1,101,18000,9000
+S,1003,Kabir Singh,ME,2,201,17500,0
+S,1004,Ananya Rao,CSE,1,102,18000,18000
+C,1,1002,Water,5,0,No water in washroom,12
+C,2,1003,WiFi,3,0,Slow WiFi on second floor,11
+C,3,1001,Mess,2,0,Request Jain food counter,10
